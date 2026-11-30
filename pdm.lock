@@ -4,7 +4,7 @@
 [metadata]
 groups = ["default", "dev"]
 strategy = ["inherit_metadata"]
-lock_version = "4.5.1"
+lock_version = "4.6.0"
 content_hash = "sha256:650fbf574285e3f4fe40e8a7d2ea8a13768273072b597dbdf5eb673b33544c30"
 
 [[metadata.targets]]
@@ -1513,7 +1513,7 @@ files = [
 
 [[package]]
 name = "pdm"
-version = "2.29.7"
+version = "2.29.8"
 requires_python = ">=3.10"
 summary = "A modern Python package and dependency manager supporting the latest PEP standards"
 groups = ["dev"]
@@ -1543,8 +1543,8 @@ dependencies = [
     "virtualenv>=20",
 ]
 files = [
-    {file = "pdm-2.29.7-py3-none-any.whl", hash = "sha256:7bf7bad198176c60eafeed19e625f9a0c8794a626a233a00d2bd1d9c7be31041"},
-    {file = "pdm-2.29.7.tar.gz", hash = "sha256:cc58224755ef310d2c7f0f0276782b0068da9a7d5bc70da995c1bf55c1a8296a"},
+    {file = "pdm-2.29.8-py3-none-any.whl", hash = "sha256:8074e77113916332ff39a7a8c466e6478a48de8b000bf3221cf0373cef7b0bf4"},
+    {file = "pdm-2.29.8.tar.gz", hash = "sha256:be2299898a4e3eeca88fcc7eb5dfa6e6bc882e619936cad8205710c23ac45305"},
 ]
 
 [[package]]
