@@ -12,6 +12,12 @@ from check_msdefender.core.models import (
 )
 from check_msdefender.core.path_probe import PathState, PathVerdict
 from check_msdefender.services.machine_resolver import resolve_machine
+from check_msdefender.services.products_exclusions import (
+    ExcludedEntry,
+    ExcludedLine,
+    ProductsExclusions,
+    excluded_lines,
+)
 from check_msdefender.services.products_verifier import (
     ProductsVerifier,
     VerificationOutcome,
@@ -62,10 +68,14 @@ class ProductsService:
         defender_client: DefenderClientProtocol,
         verbose_level: int = 0,
         verifier: ProductsVerifier | None = None,
+        exclusions: ProductsExclusions | None = None,
     ) -> None:
-        """Initialize with Defender client and, optionally, a path verifier."""
+        """Initialize with Defender client and, optionally, a path verifier and exclusions."""
         self.defender = defender_client
         self.verifier = verifier
+        self.exclusions = exclusions
+        # -v lists, under each excluded product, the rule that covered each of its paths.
+        self.show_excluded_paths = verbose_level >= 1
         self.logger = get_verbose_logger(__name__, verbose_level)
 
     def get_result(
@@ -121,15 +131,29 @@ class ProductsService:
             key=lambda detail_object: detail_object.score,
             reverse=True,
         )
-        counted = [item for item in detail_objects if item.key not in stale_keys]
         stale = [item for item in detail_objects if item.key in stale_keys]
+        # Exclusion comes after verification: a product already gone as stale is not
+        # counted a second time as excluded.
+        excluded_entries = self._exclude(software_vulnerabilities, stale_keys)
+        excluded = [
+            ExcludedLine(item.software, item.score, excluded_entries[item.key])
+            for item in detail_objects
+            if item.key in excluded_entries
+        ]
+        counted = [
+            item
+            for item in detail_objects
+            if item.key not in stale_keys and item.key not in excluded_entries
+        ]
         raw_score = sum(item.score for item in detail_objects)
         total_score = sum(item.score for item in counted)
         severity_counts = self._count_by_severity(products)
 
         result: ProductsResult = {
             "value": total_score,
-            "details": self._build_details(counted, stale, outcome, raw_score),
+            "details": self._build_details(
+                counted, stale, excluded, outcome, raw_score
+            ),
             "vulnerable_count": len(counted),
             "critical_count": severity_counts["critical"],
             "high_count": severity_counts["high"],
@@ -138,33 +162,54 @@ class ProductsService:
             "total_cves": len(products),
             "total_software": len(software_vulnerabilities),
         }
-        if outcome is not None:
-            self._add_verification_result(result, outcome, raw_score, total_score)
+        if outcome is not None or self.exclusions is not None:
+            self._add_filter_result(result, outcome, stale, excluded, raw_score)
         return result
 
-    @staticmethod
-    def _add_verification_result(
+    def _exclude(
+        self, software: dict[str, SoftwareEntry], stale_keys: set[str]
+    ) -> dict[str, ExcludedEntry]:
+        """Return the entries the operator's rules take out, stale ones left aside."""
+        if self.exclusions is None:
+            return {}
+        excluded: dict[str, ExcludedEntry] = {}
+        for key, entry in software.items():
+            if key in stale_keys:
+                continue
+            match = self.exclusions.match(entry)
+            if match is not None:
+                excluded[key] = match
+                self.logger.info(f"Excluded entry {key} by {self.exclusions.source}")
+        return excluded
+
+    def _add_filter_result(
+        self,
         result: ProductsResult,
-        outcome: VerificationOutcome,
+        outcome: VerificationOutcome | None,
+        stale: list[DetailObject],
+        excluded: list[ExcludedLine],
         raw_score: int,
-        total_score: int,
     ) -> None:
-        """Record what the verification changed, as result keys and extra perfdata."""
-        stale_score = raw_score - total_score
+        """Record what verification and exclusion changed, as result keys and perfdata."""
         result["raw_value"] = raw_score
-        result["stale_value"] = stale_score
-        result["stale_count"] = len(outcome.stale)
-        result["unverified_count"] = outcome.unverified
-        if outcome.error:
-            result["verify_error"] = outcome.error
         # The raw score keeps being graphed even once the net score drops: a curve that
         # only showed the filtered value would hide both the real surface and a filter
         # that started swallowing too much.
-        result["metrics"] = [
-            ("raw", raw_score),
-            ("stale", stale_score),
-            ("unverified", outcome.unverified),
-        ]
+        metrics: list[tuple[str, int]] = [("raw", raw_score)]
+        if outcome is not None:
+            stale_score = sum(item.score for item in stale)
+            result["stale_value"] = stale_score
+            result["stale_count"] = len(outcome.stale)
+            result["unverified_count"] = outcome.unverified
+            if outcome.error:
+                result["verify_error"] = outcome.error
+            metrics += [("stale", stale_score), ("unverified", outcome.unverified)]
+        if self.exclusions is not None:
+            excluded_score = sum(item.score for item in excluded)
+            result["excluded_value"] = excluded_score
+            result["excluded_count"] = len(excluded)
+            metrics += [("excluded", excluded_score), ("excluded_count", len(excluded))]
+        result["metrics"] = metrics
 
     @staticmethod
     def _group_by_software(
@@ -218,50 +263,62 @@ class ProductsService:
                 counts[severity_lower] += 1
         return counts
 
-    @classmethod
     def _build_details(
-        cls,
+        self,
         counted: list[DetailObject],
         stale: list[DetailObject],
+        excluded: list[ExcludedLine],
         outcome: VerificationOutcome | None,
         raw_score: int,
     ) -> list[str]:
         """Build the human-readable detail lines."""
-        if not counted and not stale:
+        if not counted and not stale and not excluded:
             return []
 
-        total_score = sum(item.score for item in counted)
         details: list[str] = [
-            cls._summary_line(len(counted), total_score, outcome, raw_score),
+            self._summary_line(counted, stale, excluded, outcome, raw_score),
             "",
         ]
         for detail_object in counted[:_TOP_PRODUCTS]:
             details.append(f"{detail_object.software} - {detail_object.data}")
             details.extend(detail_object.paths)
             details.append("")
-        details.extend(cls._stale_lines(stale, outcome))
+        stale_lines = self._stale_lines(stale, outcome)
+        details.extend(stale_lines)
+        if stale_lines and excluded:
+            details.append("")
+        details.extend(excluded_lines(excluded, self.show_excluded_paths))
         return details
 
     @staticmethod
     def _summary_line(
-        counted: int,
-        total_score: int,
+        counted: list[DetailObject],
+        stale: list[DetailObject],
+        excluded: list[ExcludedLine],
         outcome: VerificationOutcome | None,
         raw_score: int,
     ) -> str:
         """Build the first line, the only one Nagios shows in its service list."""
-        summary = f"{counted} vulnerable products, score: {total_score}"
+        total_score = sum(item.score for item in counted)
+        summary = f"{len(counted)} vulnerable products, score: {total_score}"
+        taken_out: list[str] = []
+        if stale:
+            taken_out.append(
+                f"{len(stale)} stale excluded: {sum(item.score for item in stale)}"
+            )
+        if excluded:
+            taken_out.append(
+                f"{len(excluded)} excluded by rule: "
+                f"{sum(item.score for item in excluded)}"
+            )
+        if taken_out:
+            summary += f" (raw {raw_score}, {', '.join(taken_out)})"
         if outcome is None:
             return summary
         if outcome.error:
             # Fail closed: an unreachable host must never look like a clean one, so the
             # raw score is what gets compared to the thresholds.
             return f"{summary} (path verification FAILED: {outcome.error})"
-        if outcome.stale:
-            summary += (
-                f" (raw {raw_score}, {len(outcome.stale)} stale excluded: "
-                f"{raw_score - total_score})"
-            )
         if outcome.unverified:
             summary += f", {outcome.unverified} unverified"
         # Always said, even when nothing was excluded: otherwise a verified check reads

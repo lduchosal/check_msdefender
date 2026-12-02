@@ -136,6 +136,10 @@ class ProductsResult(TypedDict, total=False):
     stale_count: int
     unverified_count: int
     verify_error: str
+    # Exclusion rules (products --exclude-file): what the operator's rules took out.
+    # value = raw_value - stale_value - excluded_value.
+    excluded_value: int
+    excluded_count: int
     metrics: list[tuple[str, int]]
 
 

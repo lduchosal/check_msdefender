@@ -70,6 +70,14 @@ seuils. La sortie annonce toujours la vérification
 chemin affiché du verdict de la sonde, les `PRESENT` en tête : le chemin
 lu est celui qui maintient le produit au score.
 
+`products_exclusions.py` applique les règles de l'opérateur
+(`products --exclude-file`, `<glob produit> <glob chemin>` par ligne) :
+un produit ne sort du score que si **tous** ses chemins sont couverts
+par une règle ; entrée sans chemin ⇒ comptée. Appliqué après la
+vérification (un `stale` n'est pas compté deux fois). Fichier illisible
+ou règle invalide ⇒ `ConfigurationError` ⇒ UNKNOWN. Perfdata
+`excluded`/`excluded_count` ; `products = raw − stale − excluded`.
+
 ## Quality & Release
 
 `publish.sh` orchestre le pipeline : formatage (ruff, docformatter),

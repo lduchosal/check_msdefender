@@ -174,6 +174,42 @@ STATE<TAB>VERSION<TAB>PATH
 where `STATE` is `PRESENT`, `ABSENT`, `DENIED` or `ERROR`. A reference implementation for
 Windows hosts ships with the Arcantel `winnagioscmd` Ansible role as `test_paths.ps1`.
 
+#### `--exclude-file`: copies only their vendor can update
+
+Defender files every `libcrypto`/`libssl` DLL under the product `openssl`, whatever
+software ships it. Many of those copies sit in Microsoft components (`winsxs`, Office
+Click-to-Run, `WindowsApps`, OneDrive) that only Microsoft can patch, or in caches and
+leftovers in user profiles. `--exclude-file FILE` takes them out of the score by **path**,
+so the copies you can act on (Cygwin, PHP, `System32`...) keep counting:
+
+```
+# <product glob>  <path glob>   ('#' opens a comment at line start or after a space)
+openssl  *\windows\winsxs\*
+openssl  *\microsoft office\root\office16\*
+openssl  *\.nuget\packages\*
+```
+
+- Globs are `fnmatch` patterns compared **case-insensitively**; `\` is a literal
+  character, never an escape. The path glob is the rest of the line, spaces included.
+- **Conservative**, like `--verify-paths`: a product is excluded only when **every** disk
+  and registry path Defender reports for it matches a rule for that product. One path
+  outside the rules and the product counts in full; an entry without any path (MSI) is
+  never excluded.
+- Exclusion runs after path verification: a product already dropped as stale is not
+  counted a second time.
+- An unreadable file or an invalid line ends the check **UNKNOWN** - never a silent
+  "nothing excluded".
+
+Excluded products are listed under `Excluded entries` with the rule(s) that played; `-v`
+adds, under each one, the rule that covered each path. The first line and the perfdata
+say what was taken out (`products` = `raw` - `stale` - `excluded`):
+
+```
+1 vulnerable products, score: 100 (raw 110, 1 excluded by rule: 10)
+...
+excluded=10 excluded_count=1 products=100;1;1 raw=110
+```
+
 ### Alert Monitoring
 
 The alerts command monitors unresolved security alerts for a machine:
