@@ -104,7 +104,7 @@ files = [
 
 [[package]]
 name = "azure-identity"
-version = "1.27.0"
+version = "1.27.1"
 requires_python = ">=3.10"
 summary = "Microsoft Azure Identity Library for Python"
 groups = ["default"]
@@ -116,8 +116,8 @@ dependencies = [
     "typing-extensions>=4.0.0",
 ]
 files = [
-    {file = "azure_identity-1.27.0-py3-none-any.whl", hash = "sha256:92fd2a93c0d2f777dac6c04e5fd7d5734f6643582b983544ef66b4575844e46d"},
-    {file = "azure_identity-1.27.0.tar.gz", hash = "sha256:6a4c50e25e8e9a47b324a95ad024897e56cb3c6241e0094e93b126a2bf71edc5"},
+    {file = "azure_identity-1.27.1-py3-none-any.whl", hash = "sha256:a6b87817ee08c59e79bc082698b247ab26ee9db368322437acb623fb29b21b13"},
+    {file = "azure_identity-1.27.1.tar.gz", hash = "sha256:27f2bab0b12b159128ea9d8c3b4afeb4b15254f042d8935f031f953b27454e23"},
 ]
 
 [[package]]
@@ -1513,7 +1513,7 @@ files = [
 
 [[package]]
 name = "pdm"
-version = "2.29.8"
+version = "2.29.7"
 requires_python = ">=3.10"
 summary = "A modern Python package and dependency manager supporting the latest PEP standards"
 groups = ["dev"]
@@ -1543,8 +1543,8 @@ dependencies = [
     "virtualenv>=20",
 ]
 files = [
-    {file = "pdm-2.29.8-py3-none-any.whl", hash = "sha256:8074e77113916332ff39a7a8c466e6478a48de8b000bf3221cf0373cef7b0bf4"},
-    {file = "pdm-2.29.8.tar.gz", hash = "sha256:be2299898a4e3eeca88fcc7eb5dfa6e6bc882e619936cad8205710c23ac45305"},
+    {file = "pdm-2.29.7-py3-none-any.whl", hash = "sha256:7bf7bad198176c60eafeed19e625f9a0c8794a626a233a00d2bd1d9c7be31041"},
+    {file = "pdm-2.29.7.tar.gz", hash = "sha256:cc58224755ef310d2c7f0f0276782b0068da9a7d5bc70da995c1bf55c1a8296a"},
 ]
 
 [[package]]
