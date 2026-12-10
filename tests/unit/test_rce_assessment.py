@@ -1,5 +1,7 @@
 """Unit tests of the RCE qualification: exposure file, port table, access type, decision table."""
 
+from pathlib import Path
+
 import pytest
 
 from check_msdefender.core.exceptions import ConfigurationError
@@ -81,6 +83,17 @@ class TestExposureFile:
         """A missing file is a configuration error."""
         with pytest.raises(ConfigurationError, match="cannot read"):
             load_exposure(str(tmp_path / "missing.conf"))
+
+    def test_shipped_example_parses(self):
+        """exposure.conf.example stays valid: the operator copies it as a starting point."""
+        example = Path(__file__).parents[2] / "exposure.conf.example"
+
+        exposure = load_exposure(str(example))
+
+        assert exposure.for_host("web01.example.test").mitigations == {
+            "CVE-2026-142748": ["waf-rule-99020"]
+        }
+        assert exposure.for_host("edge1.example.test").any_port
 
     def test_published_keeps_component_order(self):
         """Published ports come back in the order of the component, not of the file."""

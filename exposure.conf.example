@@ -1,0 +1,39 @@
+# Exposure file for `check_msdefender vulnerabilities --rce --exposure-file <file>`
+#
+# What each host publishes on the Internet, and the workarounds in place. The check
+# crosses it with the ports of each RCE component (MSRC tag -> ports, see README) to tell
+# an RCE an attacker can reach from the Internet from one they cannot.
+#
+# One directive per line; '#' opens a comment at line start or after whitespace.
+# The host is an fnmatch pattern (*, ?, [..]) compared, ignoring case, to the -d value.
+# Any malformed line ends the check UNKNOWN with its line number, before calling Defender.
+# A host matched by no 'publish' line publishes nothing.
+#
+#   publish   <host>  <tcp|udp>/<port>    the host publishes that port on the Internet
+#   publish   <host>  any                 the host is reachable on every port (public IP)
+#   mitigate  <host>  <CVE>  <label>      a workaround is in place for that CVE on that host;
+#                                         the label (may contain spaces) is shown in the output
+#
+# Copy to exposure.conf (gitignored) and describe your own hosts.
+
+# Web server behind the reverse proxy: HTTP and HTTPS forwarded
+publish   web01.example.test     tcp/443
+publish   web01.example.test     tcp/80
+
+# Mail server: SMTP and OWA
+publish   mail01.example.test    tcp/25
+publish   mail01.example.test    tcp/443
+
+# Remote access gateway: RD Gateway over HTTPS and UDP transport
+publish   rdgw01.example.test    tcp/443
+publish   rdgw01.example.test    udp/3391
+
+# VPN concentrators (IKE / IPsec NAT-T)
+publish   vpn*.example.test      udp/500
+publish   vpn*.example.test      udp/4500
+
+# Edge hosts with a public IP and no filtering in front: every port counts as published
+publish   edge*.example.test     any
+
+# Workaround in place until the patch is deployed (WAF rule in front of web01)
+mitigate  web01.example.test     CVE-2026-142748   waf-rule-99020

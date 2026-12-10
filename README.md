@@ -141,7 +141,8 @@ With `--rce`, `-W`/`-C` have no default; given anyway, they still apply to the s
 worst state wins. Perfdata: `vulnerabilities` (the score, unchanged), `rce_critical` (critical
 above 0), `rce_warning` (warning above 0), `rce_total` and `intel_age_hours`.
 
-**Exposure file** (`--exposure-file`), written by the operator: one directive per line, `#`
+**Exposure file** (`--exposure-file`), written by the operator (start from
+`cp exposure.conf.example exposure.conf`, gitignored): one directive per line, `#`
 comments, the host an `fnmatch` pattern compared (ignoring case) to `-d`. Without the file, no
 port is published. An unreadable file or an invalid line ends the check UNKNOWN with the line
 number, before any call to Defender.
