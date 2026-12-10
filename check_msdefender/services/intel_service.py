@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -236,16 +237,15 @@ class IntelUpdater:
         Raises:
             OSError: the file cannot be written; the temporary file is removed.
         """
-        handle, temporary = tempfile.mkstemp(dir=self.directory, prefix=f".{filename}.")
+        # A unique name opened exclusively ("x"): the file gets the permissions of the umask
+        # of the Nagios user running the cron, like any file it creates -- no chmod.
+        temporary = self.directory / f".{filename}.{uuid.uuid4().hex}.tmp"
         try:
-            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            with temporary.open("x", encoding="utf-8") as stream:
                 json.dump(payload, stream, indent=1, sort_keys=True)
-            os.chmod(
-                temporary, 0o644
-            )  # mkstemp creates 0600; checks may run as another user
             os.replace(temporary, self.directory / filename)
         except OSError:
-            Path(temporary).unlink(missing_ok=True)
+            temporary.unlink(missing_ok=True)
             raise
 
     def _get_json(self, url: str) -> dict[str, Any]:

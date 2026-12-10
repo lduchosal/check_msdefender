@@ -3,6 +3,7 @@
 """
 
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -196,6 +197,34 @@ class TestIntelUpdate:
 
         assert code == 2
         assert line.startswith(f"intel update: cannot write to {blocker / 'cache'}")
+
+    def test_failed_write_leaves_no_temporary_file(self, tmp_path):
+        """A rename that fails fails the source and removes its temporary file."""
+        session = _session(
+            _response(_fixture("msrc_rce_page.json")), _response(_fixture("kev.json"))
+        )
+        with patch(
+            "check_msdefender.services.intel_service.os.replace",
+            side_effect=OSError("disk full"),
+        ):
+            code, line = IntelUpdater(str(tmp_path), session=session, now=NOW).update()
+
+        assert code == 2
+        assert "msrc FAILED (disk full)" in line
+        assert not list(tmp_path.iterdir())
+
+    def test_cache_files_follow_the_umask(self, tmp_path):
+        """No chmod: the cache files get the permissions of the cron user's umask."""
+        session = _session(
+            _response(_fixture("msrc_rce_page.json")), _response(_fixture("kev.json"))
+        )
+        previous = os.umask(0o022)
+        try:
+            IntelUpdater(str(tmp_path), session=session, now=NOW).update()
+        finally:
+            os.umask(previous)
+
+        assert (tmp_path / MSRC_FILE).stat().st_mode & 0o777 == 0o644
 
     def test_creates_missing_directory(self, tmp_path):
         """The cache directory is created when it does not exist yet."""
