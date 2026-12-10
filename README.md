@@ -117,7 +117,7 @@ OK CVE-2026-132566 9.8 pre-auth [Windows Kerberos] tcp/88, udp/88, tcp/389, udp/
 OK CVE-2026-122899 8.8 client [Microsoft Windows Search Component] user interaction required - EPSS 0.000
 CVE-2026-142748: Improper control of code generation in the .NET Framework can CRITICAL
 ...
-| intel_age_hours=3 rce_critical=1;;0 rce_total=4 rce_warning=0;0 vulnerabilities=320
+CVE-2026-84782: OpenSSL contains a flaw in the Datagram Transport Layer Security HIGH | intel_age_hours=3 rce_critical=1;;0 rce_total=4 rce_warning=0;0 vulnerabilities=320
 ```
 
 Each RCE gets a level; the service takes the worst one:
@@ -131,6 +131,24 @@ Each RCE gets a level; the service takes the worst one:
 | 5 | actively exploited, workaround declared | WARNING |
 | 6 | anything else: port not published, component without port mapping, `client` (`UI:R`, local) | OK, listed |
 
+Each RCE line reads `<LEVEL> <CVE> <CVSS> <access> [<MSRC tag>] <explanation>`, then
+` - KEV <date added>` (or ` - exploited (MSRC)` when only MSRC flags it), ` - mitigated: <label>`
+and ` - EPSS <score>`. The explanation is one of:
+
+| Explanation | Meaning |
+|---|---|
+| `tcp/80, tcp/443 published` | the component's ports the host publishes |
+| `tcp/22 not published` | the component's ports, none of them published |
+| `all ports published` / `no fixed port, not published` | `Windows TCP/IP`, published only by `publish … any` |
+| `no port mapping` | component missing from the port table: never published |
+| `user interaction required` | `client`: a user has to open something (`UI:R`) |
+| `local access required` | `client`: no network attack vector (`AV:L`, `AV:A`, `AV:P`) |
+
+The CVSS shown is MSRC's base score (Defender's when MSRC has none). The access type comes from
+MSRC's CVSS vector, Defender's when MSRC has none; with no vector at all the RCE is taken as
+`pre-auth` (reported rather than hidden). Lines are sorted by level, exploited first, published
+first, `pre-auth`/`auth`/`client`, CVSS then EPSS descending, then CVE number.
+
 A component's ports come from a fixed table keyed by the MSRC tag (`core/rce_ports.py`: IIS and
 .NET on 80/443, Exchange, RDP, RRAS/SSTP, IKE, OpenSSH, SQL Server, SMB, QUIC, DNS, Kerberos/LDAP).
 A component missing from the table is never considered published; `Windows TCP/IP` only by
@@ -143,9 +161,15 @@ above 0), `rce_warning` (warning above 0), `rce_total` and `intel_age_hours`.
 
 **Exposure file** (`--exposure-file`), written by the operator (start from
 `cp exposure.conf.example exposure.conf`, gitignored): one directive per line, `#`
-comments, the host an `fnmatch` pattern compared (ignoring case) to `-d`. Without the file, no
-port is published. An unreadable file or an invalid line ends the check UNKNOWN with the line
-number, before any call to Defender.
+comments, the host an `fnmatch` pattern compared (ignoring case) to `-d`. With `-m` only, the
+check fetches the name Defender knows the machine by (one more API call) and matches that.
+Without the file, no port is published. An unreadable file or an invalid line ends the check
+UNKNOWN with the line number, before any call to Defender.
+
+- `publish <host> <tcp|udp>/<port>`: the host publishes that port on the Internet;
+- `publish <host> any`: the host is reachable on every port (public IP);
+- `mitigate <host> <CVE> <label>`: a workaround is in place for that CVE; the label (spaces
+  allowed) is copied to the output.
 
 ```
 # directive  host (pattern)        argument            argument
@@ -165,8 +189,9 @@ into `[intel] dir` (default `/var/cache/check_msdefender`), shared by every chec
 
 `intel update` needs outbound HTTPS to `api.msrc.microsoft.com` and `www.cisa.gov`, creates the
 directory when missing, and runs as the Nagios user. Each file is written to a temporary file
-then renamed; a source that fails keeps its previous file. Exit code 0 when both sources
-succeed, 1 when one fails, 2 when both fail:
+then renamed, with the permissions of that user's umask; a source that fails (HTTP error, not
+JSON, interrupted pagination, empty list) keeps its previous file. Exit code 0 when both
+sources succeed, 1 when one fails, 2 when both fail or the directory is not writable:
 
 ```
 intel update: msrc 3846 RCE, kev 1815 (2026.12.08)
@@ -174,8 +199,8 @@ intel update: msrc 3846 RCE, kev 1815 (2026.12.08)
 
 The check itself **never downloads anything**: its only network call is the existing one to
 Defender. Cache missing → UNKNOWN (`run 'check_msdefender intel update'`), before calling
-Defender; cache older than `[intel] max_age_days` → at least WARNING, with a
-`RCE intel stale: msrc_rce.json 9 days old` line under the first one.
+Defender; a cache file older than `[intel] max_age_days` → at least WARNING, with one
+`RCE intel stale: msrc_rce.json 9 days old` line per stale file under the first line.
 
 ### Products CVE Monitoring
 
@@ -400,6 +425,22 @@ Timeouts are not retried, to keep the check inside Nagios' `service_check_timeou
 Once the retries are spent the check reports a single line, e.g.
 `UNKNOWN: MS Defender API 503 Service Unavailable after 3 attempts: GET …`.
 
+#### RCE intel cache (`vulnerabilities --rce`, `intel update`)
+
+```ini
+[intel]
+# Written once a day by `check_msdefender intel update`, read by every --rce check.
+dir = /var/cache/check_msdefender
+# Seconds per HTTP request of `intel update` (default: 60)
+timeout = 60
+# Past this age in days, the check reports a stale cache and is at least WARNING (default: 7)
+max_age_days = 7
+```
+
+All three keys are optional. `--intel-dir` overrides `dir` on both commands. `intel update`
+needs no `[auth]`: it runs without any configuration file, unless `-c` names one that does not
+exist.
+
 ### Microsoft Defender API Setup
 
 1. **Register Application** in Microsoft Entra ID (Azure AD) → *App registrations* → *New registration*
@@ -450,6 +491,12 @@ take a few minutes to reach freshly issued tokens.
 | `-C, --critical` | Critical threshold | `-C 100` |
 | `-v, --verbose` | Verbosity level | `-v`, `-vv`, `-vvv` |
 | `--version` | Show version | `--version` |
+| `--rce` | `vulnerabilities`: qualify the RCEs reachable from the Internet | `--rce` |
+| `--exposure-file` | `vulnerabilities --rce`: ports published and workarounds per host | `--exposure-file exposure.conf` |
+| `--intel-dir` | `vulnerabilities --rce`, `intel update`: RCE intel cache directory | `--intel-dir /var/cache/check_msdefender` |
+
+`--exposure-file` and `--intel-dir` without `--rce` end the check UNKNOWN rather than being
+ignored.
 
 ## 🏢 Nagios Integration
 
@@ -481,6 +528,18 @@ define command {
     command_name    check_defender_alerts
     command_line    $USER1$/check_msdefender/bin/check_msdefender alerts -d $HOSTALIAS$ -W 1 -C 5
 }
+
+define command {
+    command_name    check_defender_rce
+    command_line    $USER1$/check_msdefender/bin/check_msdefender vulnerabilities -d $HOSTALIAS$ --rce --exposure-file /usr/local/etc/nagios/exposure.conf
+}
+```
+
+`check_defender_rce` reads the intel cache, which the cron below refreshes once a day on the
+Nagios server, as the Nagios user (one download for all hosts):
+
+```cron
+17 5 * * * /usr/local/libexec/nagios/check_msdefender/bin/check_msdefender intel update -c /usr/local/etc/nagios/check_msdefender.ini
 ```
 
 ### Service Definitions
@@ -519,6 +578,13 @@ define service {
     use                     generic-service
     service_description     DEFENDER_ALERTS
     check_command           check_defender_alerts
+    hostgroup_name          msdefender
+}
+
+define service {
+    use                     generic-service
+    service_description     DEFENDER_RCE
+    check_command           check_defender_rce
     hostgroup_name          msdefender
 }
 ```
