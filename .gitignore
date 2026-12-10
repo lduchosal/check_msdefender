@@ -16,3 +16,7 @@ __pycache__/
 /.pdm-python
 # generated from wiki/ by `ken wiki build` — the MD tree is the source of truth
 /wiki-html/
+# vulnerabilities --rce: local intel cache and exposure file used for manual tests
+/intel-cache/
+/cache/
+/exposure.conf

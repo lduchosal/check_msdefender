@@ -49,7 +49,11 @@ de `[settings]`) et délègue au service via `NagiosPlugin`.
 - `nagios.py` — `NagiosPlugin` et `DefenderScalarContext` : évaluation
   des seuils (les seuils numériques sont passés en chaîne à
   `nagiosplugin`, sinon un 0 falsy serait avalé), sortie détaillée et
-  perfdata.
+  perfdata. Un service peut ajouter des métriques graphées (`metrics`),
+  des métriques à seuils propres (`bounded_metrics`, ex. `rce_critical`)
+  et forcer l'état d'une métrique sans seuil (`metric_states`).
+- `rce_ports.py` — table `tag` MSRC → ports du composant, pour
+  `vulnerabilities --rce`.
 
 ## Services (`check_msdefender/services/`)
 
@@ -77,6 +81,17 @@ par une règle ; entrée sans chemin ⇒ comptée. Appliqué après la
 vérification (un `stale` n'est pas compté deux fois). Fichier illisible
 ou règle invalide ⇒ `ConfigurationError` ⇒ UNKNOWN. Perfdata
 `excluded`/`excluded_count` ; `products = raw − stale − excluded`.
+
+`vulnerabilities --rce` (`rce_assessment.py`) ne garde que les CVE que
+MSRC classe RCE et donne à chacune un niveau : type d'accès lu dans le
+vecteur CVSS MSRC (`pre-auth`/`auth`/`client`), port publié (table
+`rce_ports` × `exposure_file.py`, directives `publish`/`mitigate`),
+exploitation active (CISA KEV ou `exploited` MSRC), palliatif déclaré.
+L'état du service est le pire niveau. Les listes MSRC et KEV viennent
+d'un cache local (`intel_service.py`) que seul `intel update` remplit,
+une fois par jour par cron sur le serveur Nagios : le check ne
+télécharge jamais rien. Cache absent ou fichier d'exposition invalide ⇒
+UNKNOWN avant tout appel à Defender ; cache périmé ⇒ au moins WARNING.
 
 ## Quality & Release
 

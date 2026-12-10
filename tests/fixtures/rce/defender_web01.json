@@ -1,0 +1,88 @@
+{
+ "@odata.context": "https://api.security.microsoft.com/api/$metadata#Vulnerabilities",
+ "value": [
+  {
+   "id": "CVE-2026-142748",
+   "name": "CVE-2026-142748",
+   "description": "Summary: Improper control of code generation in the .NET Framework can allow an unauthorized attacker to execute code remotely over a network via a code injecti",
+   "severity": "Critical",
+   "cvssV3": 9.8,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "firstDetected": "2026-12-08T18:52:19Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [
+    "Remote"
+   ],
+   "epss": 0.0,
+   "status": "RemediationRequired"
+  },
+  {
+   "id": "CVE-2026-132566",
+   "name": "CVE-2026-132566",
+   "description": "Summary: An out-of-bounds write vulnerability in Windows Kerberos could allow an unauthorized attacker to execute code remotely over a network. Impact: An attac",
+   "severity": "Critical",
+   "cvssV3": 9.8,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "firstDetected": "2026-12-08T18:51:09Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [
+    "Remote"
+   ],
+   "epss": 0.0,
+   "status": "RemediationRequired"
+  },
+  {
+   "id": "CVE-2026-125570",
+   "name": "CVE-2026-125570",
+   "description": "Summary: A stack-based buffer overflow exists in OpenSSH for Windows. An unauthorized attacker may exploit this condition to execute code over a network. Impact",
+   "severity": "Critical",
+   "cvssV3": 9.8,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "firstDetected": "2026-12-08T18:51:09Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [
+    "Remote"
+   ],
+   "epss": 0.0,
+   "status": "RemediationRequired"
+  },
+  {
+   "id": "CVE-2026-122899",
+   "name": "CVE-2026-122899",
+   "description": "Summary: An untrusted pointer dereference vulnerability exists in the Microsoft Windows Search component. The issue can allow an unauthorized attacker to execut",
+   "severity": "High",
+   "cvssV3": 8.8,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "firstDetected": "2026-12-08T18:51:09Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [],
+   "epss": 0.0,
+   "status": "RemediationRequired"
+  },
+  {
+   "id": "CVE-2026-84782",
+   "name": "CVE-2026-84782",
+   "description": "Summary: OpenSSL contains a flaw in the Datagram Transport Layer Security (DTLS) retransmission mechanism. During DTLS handshake message retransmission, the ret",
+   "severity": "High",
+   "cvssV3": 8.2,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:H",
+   "firstDetected": "2026-10-13T21:52:18Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [
+    "Remote"
+   ],
+   "epss": 0.0089,
+   "status": "RemediationRequired"
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "default": {
+  "args": [],
+  "exit_code": 1,
+  "output": "DEFENDER WARNING - Vulnerabilities: 5, score: 320\nCVE-2026-142748: Improper control of code generation in the .NET Framework can CRITICAL\nCVE-2026-132566: An out-of-bounds write vulnerability in Windows Kerberos could allow an CRITICAL\nCVE-2026-125570: A stack-based buffer overflow exists in OpenSSH for Windows. An CRITICAL\nCVE-2026-122899: An untrusted pointer dereference vulnerability exists in the Microsoft Windows HIGH\nCVE-2026-84782: OpenSSL contains a flaw in the Datagram Transport Layer Security HIGH | vulnerabilities=320;50;500\n"
+ },
+ "thresholds": {
+  "args": [
+   "-W",
+   "100",
+   "-C",
+   "1000"
+  ],
+  "exit_code": 1,
+  "output": "DEFENDER WARNING - Vulnerabilities: 5, score: 320\nCVE-2026-142748: Improper control of code generation in the .NET Framework can CRITICAL\nCVE-2026-132566: An out-of-bounds write vulnerability in Windows Kerberos could allow an CRITICAL\nCVE-2026-125570: A stack-based buffer overflow exists in OpenSSH for Windows. An CRITICAL\nCVE-2026-122899: An untrusted pointer dereference vulnerability exists in the Microsoft Windows HIGH\nCVE-2026-84782: OpenSSL contains a flaw in the Datagram Transport Layer Security HIGH | vulnerabilities=320;100.0;1000.0\n"
+ }
+}

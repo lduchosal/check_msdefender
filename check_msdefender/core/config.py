@@ -57,6 +57,32 @@ def get_verify_timeout(config: configparser.ConfigParser) -> int:
     return config.getint("verify", "timeout", fallback=20)
 
 
+DEFAULT_INTEL_DIR = "/var/cache/check_msdefender"
+
+
+def get_intel_dir(
+    config: configparser.ConfigParser, override: str | None = None
+) -> str:
+    """
+    Return the RCE intel cache directory: ``--intel-dir``, else ``[intel] dir``, else the default.
+
+    ``intel update`` writes it once a day, every ``vulnerabilities --rce`` check reads it.
+    """
+    if override:
+        return override
+    return config.get("intel", "dir", fallback=DEFAULT_INTEL_DIR)
+
+
+def get_intel_timeout(config: configparser.ConfigParser) -> int:
+    """Read the per-request timeout of ``intel update`` from [intel], in seconds (default 60)."""
+    return config.getint("intel", "timeout", fallback=60)
+
+
+def get_intel_max_age_days(config: configparser.ConfigParser) -> int:
+    """Read from [intel] the age in days past which the check reports a stale cache (default 7)."""
+    return config.getint("intel", "max_age_days", fallback=7)
+
+
 def _find_config_file(config_path: str) -> str | None:
     """Find configuration file in current directory or Nagios base directory."""
     # If absolute path provided, use it

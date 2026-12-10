@@ -1,0 +1,68 @@
+{
+ "@odata.count": 7,
+ "value": [
+  {
+   "cveNumber": "CVE-2026-142748",
+   "impact": "Remote Code Execution",
+   "tag": ".NET Framework",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-132566",
+   "impact": "Remote Code Execution",
+   "tag": "Windows Kerberos",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-125570",
+   "impact": "Remote Code Execution",
+   "tag": "OpenSSH for Windows",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-135352",
+   "impact": "Remote Code Execution",
+   "tag": "Microsoft QUIC",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-135353",
+   "impact": "Remote Code Execution",
+   "tag": "Windows OLE",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-122899",
+   "impact": "Remote Code Execution",
+   "tag": "Microsoft Windows Search Component",
+   "baseScore": "8.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-12-08T08:00:00-08:00"
+  },
+  {
+   "cveNumber": "CVE-2026-50522",
+   "impact": "Remote Code Execution",
+   "tag": "Microsoft Office SharePoint",
+   "baseScore": "9.8",
+   "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "exploited": "No",
+   "latestRevisionDate": "2026-07-14T07:00:00-07:00"
+  }
+ ]
+}

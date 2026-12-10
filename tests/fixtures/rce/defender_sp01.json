@@ -1,0 +1,21 @@
+{
+ "value": [
+  {
+   "id": "CVE-2026-50522",
+   "name": "CVE-2026-50522",
+   "description": "Summary: Deserialization of untrusted data in on-premises Microsoft Office SharePoint Server allows an unauthorized attacker to execute code over a network.",
+   "severity": "Critical",
+   "cvssV3": 9.8,
+   "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/E:U/RL:O/RC:C",
+   "firstDetected": "2026-12-08T18:52:19Z",
+   "publicExploit": false,
+   "exploitVerified": false,
+   "exploitInKit": false,
+   "exploitTypes": [
+    "Remote"
+   ],
+   "epss": 0.93,
+   "status": "RemediationRequired"
+  }
+ ]
+}

@@ -54,6 +54,11 @@ typeCheckingMode = "strict"
 reportMissingImports = true
 reportMissingTypeStubs = false
 
+[tool.refurb]
+# Match requires-python: without it refurb targets the interpreter it runs on and suggests
+# 3.11+ idioms (fromisoformat parsing "Z", datetime.UTC) that break on 3.10.
+python_version = "3.10"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = "test_*.py"

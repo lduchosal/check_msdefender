@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
 from check_msdefender.core.logging_config import get_verbose_logger
 from check_msdefender.core.models import (
     DefenderClientProtocol,
@@ -10,17 +13,39 @@ from check_msdefender.core.models import (
     VulnerabilityDict,
     VulnerabilityScore,
 )
-from check_msdefender.services.machine_resolver import resolve_machine_id
+from check_msdefender.services.exposure_file import Exposure
+from check_msdefender.services.intel_service import IntelCache
+from check_msdefender.services.machine_resolver import (
+    resolve_machine,
+    resolve_machine_id,
+)
+from check_msdefender.services.rce_assessment import Level, RceFinding, assess
+
+
+@dataclass
+class RceOptions:
+    """What ``vulnerabilities --rce`` needs on top of the plain check, all read before any API
+    call.
+    """
+
+    intel: IntelCache
+    exposure: Exposure | None = None
+    max_age_days: int = 7
+    now: datetime | None = None
 
 
 class VulnerabilitiesService:
     """Service for checking vulnerabilities."""
 
     def __init__(
-        self, defender_client: DefenderClientProtocol, verbose_level: int = 0
+        self,
+        defender_client: DefenderClientProtocol,
+        verbose_level: int = 0,
+        rce: RceOptions | None = None,
     ) -> None:
-        """Initialize with Defender client."""
+        """Initialize with Defender client, and the RCE intel when the check qualifies RCEs."""
         self.client = defender_client
+        self.rce = rce
         self.logger = get_verbose_logger(__name__, verbose_level)
         self._severity_order: dict[str, int] = {
             "critical": 0,
@@ -35,7 +60,7 @@ class VulnerabilitiesService:
         """Get vulnerability result with value and details for a machine."""
         self.logger.method_entry("get_result", machine_id=machine_id, dns_name=dns_name)
 
-        machine_id = resolve_machine_id(self.client, machine_id, dns_name)
+        machine_id, dns_name = self._resolve(machine_id, dns_name)
 
         # Get vulnerabilities for the machine
         self.logger.info(f"Fetching vulnerabilities for machine: {machine_id}")
@@ -84,15 +109,72 @@ class VulnerabilitiesService:
         )
         self.logger.info(f"Total vulnerability score: {score.total_score}")
 
-        details.insert(
-            0,
-            f"Vulnerabilities: {len(raw_vulnerabilities)}, score: {score.total_score}",
+        summary = (
+            f"Vulnerabilities: {len(raw_vulnerabilities)}, score: {score.total_score}"
         )
-
-        result: ServiceResult = {"value": score.total_score, "details": details}
+        result: ServiceResult
+        if self.rce is not None:
+            result = self._rce_result(
+                self.rce, vulnerabilities, dns_name, summary, details
+            )
+            result["value"] = score.total_score
+        else:
+            details.insert(0, summary)
+            result = {"value": score.total_score, "details": details}
 
         self.logger.method_exit("get_result", result)
         return result
+
+    def _resolve(
+        self, machine_id: str | None, dns_name: str | None
+    ) -> tuple[str, str | None]:
+        """Resolve the machine id; with --rce and -m only, also the name Defender knows."""
+        if self.rce is not None and not dns_name:
+            # The exposure file names hosts: it needs a name even when the check got an id.
+            return resolve_machine(self.client, machine_id, dns_name)
+        return resolve_machine_id(self.client, machine_id, dns_name), dns_name
+
+    def _rce_result(
+        self,
+        rce: RceOptions,
+        vulnerabilities: list[Vulnerability],
+        host: str | None,
+        summary: str,
+        details: list[str],
+    ) -> ServiceResult:
+        """Qualify the RCEs and build the output, the RCE metrics and the stale-cache floor."""
+        exposure = rce.exposure or Exposure()
+        findings = assess(vulnerabilities, rce.intel, exposure.for_host(host))
+        critical = _count(findings, Level.CRITICAL)
+        warning = _count(findings, Level.WARNING)
+        now = rce.now or datetime.now(timezone.utc)
+        stale = [
+            f"RCE intel stale: {name} {days} days old"
+            for name, days in rce.intel.ages_days(now).items()
+            if days > rce.max_age_days
+        ]
+        self.logger.info(
+            f"RCE: {len(findings)} listed, {critical} critical, {warning} warning"
+        )
+        first = f"RCE: {critical} critical, {warning} warning, {len(findings)} listed - {summary}"
+        return {
+            "details": [
+                first,
+                *stale,
+                *(finding.line() for finding in findings),
+                *details,
+            ],
+            "bounded_metrics": [
+                ("rce_critical", critical, None, 0),
+                ("rce_warning", warning, 0, None),
+            ],
+            "metrics": [
+                ("rce_total", len(findings)),
+                ("intel_age_hours", rce.intel.msrc_age_hours(now)),
+            ],
+            # A stale cache can hide a new RCE: the service is at least WARNING until it is refreshed.
+            "metric_states": {"intel_age_hours": 1} if stale else {},
+        }
 
     def clean_and_truncate(
         self, text: str | None, prefix: str = "Summary: ", word_count: int = 10
@@ -155,6 +237,9 @@ class VulnerabilitiesService:
                 severity=vuln_data.get("severity", "unknown"),
                 title=vuln_data.get("name", "Unknown vulnerability"),
                 description=vuln_data.get("description"),
+                cvss=vuln_data.get("cvssV3"),
+                epss=vuln_data.get("epss"),
+                vector=vuln_data.get("cvssVector"),
             )
 
             unique_vulnerabilities.append(vulnerability)
@@ -169,3 +254,8 @@ class VulnerabilitiesService:
             vulnerabilities,
             key=lambda v: self._severity_order.get(v.severity.lower(), 999),
         )
+
+
+def _count(findings: list[RceFinding], level: Level) -> int:
+    """Count the RCEs at one level."""
+    return sum(1 for finding in findings if finding.level == level)

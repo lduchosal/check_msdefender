@@ -32,6 +32,16 @@ timeout = 20
 # The name substituted into {host} is the one Defender reports. When the monitoring
 # server reaches the machine under another name, pass it per check with --verify-host.
 
+[intel]
+# Optional: only used by `vulnerabilities --rce` and `intel update`.
+# Cache directory, written once a day by `check_msdefender intel update` (cron on the
+# Nagios server), read by every check. Default: /var/cache/check_msdefender
+dir = /var/cache/check_msdefender
+# Seconds per HTTP request of `intel update` (default: 60)
+timeout = 60
+# Past this age in days, `vulnerabilities --rce` reports a stale cache (WARNING). Default: 7
+max_age_days = 7
+
 [integration]
 # Machine DNS name for integration tests
 machine = your-machine.example.com

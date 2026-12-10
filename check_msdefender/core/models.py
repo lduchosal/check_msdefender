@@ -57,6 +57,9 @@ class VulnerabilityDict(TypedDict, total=False):
     name: str
     severity: str
     description: str
+    cvssV3: float
+    cvssVector: str
+    epss: float
 
 
 class VulnerabilityListResponse(TypedDict):
@@ -91,10 +94,20 @@ class ProductListResponse(TypedDict):
 
 
 class ServiceResult(TypedDict, total=False):
-    """Common service result shape."""
+    """
+    Common service result shape.
+
+    ``value`` feeds the command's thresholds and ``details`` the multi-line output. The optional
+    keys add metrics next to it: ``metrics`` are graphed only, ``bounded_metrics`` carry their own
+    ``(name, value, warning, critical)`` thresholds, and ``metric_states`` forces the state of a
+    named metric (a Nagios state code) without giving it a threshold.
+    """
 
     value: int
     details: list[str]
+    metrics: list[tuple[str, float]]
+    bounded_metrics: list[tuple[str, float, float | None, float | None]]
+    metric_states: dict[str, int]
 
 
 class CveInfo(TypedDict):
@@ -223,6 +236,9 @@ class Vulnerability:
     severity: str
     title: str
     description: str | None = None
+    cvss: float | None = None
+    epss: float | None = None
+    vector: str | None = None
 
 
 @dataclass

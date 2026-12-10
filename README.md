@@ -52,6 +52,10 @@ check_msdefender lastseen -d machine.domain.tld -W 7 -C 30
 # Check vulnerabilities
 check_msdefender vulnerabilities -d machine.domain.tld -W 10 -C 100
 
+# Check the remote code executions reachable from the Internet (cache refreshed by a daily cron)
+check_msdefender intel update
+check_msdefender vulnerabilities -d machine.domain.tld --rce --exposure-file exposure.conf
+
 # Check products with CVE vulnerabilities
 check_msdefender products -d machine.domain.tld -W 5 -C 1
 
@@ -77,13 +81,14 @@ check_msdefender incident-detail 199 -o incident-199.txt
 |---------|-------------|-------------------|
 | `onboarding` | Check machine onboarding status | W:1, C:2 |
 | `lastseen` | Days since machine last seen | W:7, C:30 |
-| `vulnerabilities` | Vulnerability score calculation | W:10, C:100 |
+| `vulnerabilities` | Vulnerability score calculation (`--rce`: RCEs reachable from the Internet) | W:50, C:500 (none with `--rce`) |
 | `products` | Count of vulnerable software with CVEs | W:5, C:1 |
 | `alerts` | Count of unresolved alerts | W:1, C:0 |
 | `incidents` | Count of unresolved incidents (correlated alerts) | W:1, C:0 |
 | `machines` | List all machines | W:10, C:25 |
 | `detail` | Get detailed machine information | - |
 | `incident-detail` | Full text report of one incident (not a Nagios check) | - |
+| `intel update` | Refresh the RCE intel cache (MSRC, CISA KEV) for `vulnerabilities --rce`; daily cron, not a Nagios check | - |
 
 ### Vulnerability Scoring
 
@@ -92,6 +97,84 @@ The vulnerability score is calculated as:
 - **High vulnerabilities** × 10
 - **Medium vulnerabilities** × 5
 - **Low vulnerabilities** × 1
+
+#### `--rce`: remote code executions reachable from the Internet
+
+The score adds up severities: a web server easily reaches hundreds of CVEs, and nothing tells
+the one RCE an attacker can reach from the Internet from a local bug. `--rce` keeps the CVEs
+Microsoft (MSRC) classes as **Remote Code Execution**, crosses them with the ports the host
+publishes and with the CISA catalog of actively exploited vulnerabilities (KEV), and sets the
+service state from that. Without `--rce`, nothing changes.
+
+```bash
+check_msdefender vulnerabilities -d web01.example.test --rce --exposure-file exposure.conf
+```
+```
+DEFENDER CRITICAL - RCE: 1 critical, 0 warning, 4 listed - Vulnerabilities: 5, score: 320
+CRITICAL CVE-2026-142748 9.8 pre-auth [.NET Framework] tcp/80, tcp/443 published - EPSS 0.000
+OK CVE-2026-125570 9.8 pre-auth [OpenSSH for Windows] tcp/22 not published - EPSS 0.000
+OK CVE-2026-132566 9.8 pre-auth [Windows Kerberos] tcp/88, udp/88, tcp/389, udp/389, tcp/636 not published - EPSS 0.000
+OK CVE-2026-122899 8.8 client [Microsoft Windows Search Component] user interaction required - EPSS 0.000
+CVE-2026-142748: Improper control of code generation in the .NET Framework can CRITICAL
+...
+| intel_age_hours=3 rce_critical=1;;0 rce_total=4 rce_warning=0;0 vulnerabilities=320
+```
+
+Each RCE gets a level; the service takes the worst one:
+
+| # | Situation | Level |
+|---|---|---|
+| 1 | `pre-auth` (CVSS `AV:N/PR:N/UI:N`), port published, no workaround | CRITICAL |
+| 2 | actively exploited (KEV, or MSRC `exploited`), no workaround, even unpublished | CRITICAL |
+| 3 | `pre-auth`, port published, workaround declared | WARNING |
+| 4 | `auth` (`AV:N`, `PR:L` or `PR:H`, `UI:N`), port published, no workaround | WARNING |
+| 5 | actively exploited, workaround declared | WARNING |
+| 6 | anything else: port not published, component without port mapping, `client` (`UI:R`, local) | OK, listed |
+
+A component's ports come from a fixed table keyed by the MSRC tag (`core/rce_ports.py`: IIS and
+.NET on 80/443, Exchange, RDP, RRAS/SSTP, IKE, OpenSSH, SQL Server, SMB, QUIC, DNS, Kerberos/LDAP).
+A component missing from the table is never considered published; `Windows TCP/IP` only by
+`publish … any`. RCE lines are separated by ` - `, never `|`: Nagios reads what follows a pipe
+as performance data.
+
+With `--rce`, `-W`/`-C` have no default; given anyway, they still apply to the score and the
+worst state wins. Perfdata: `vulnerabilities` (the score, unchanged), `rce_critical` (critical
+above 0), `rce_warning` (warning above 0), `rce_total` and `intel_age_hours`.
+
+**Exposure file** (`--exposure-file`), written by the operator: one directive per line, `#`
+comments, the host an `fnmatch` pattern compared (ignoring case) to `-d`. Without the file, no
+port is published. An unreadable file or an invalid line ends the check UNKNOWN with the line
+number, before any call to Defender.
+
+```
+# directive  host (pattern)        argument            argument
+publish      web01.example.test    tcp/443
+publish      web01.example.test    tcp/80
+publish      edge*.example.test    any                  # public IP: every port
+mitigate     web01.example.test    CVE-2026-142748     waf-rule-99020
+```
+
+**Intel cache.** The plugin runs on the Nagios server, never on the monitored machines. The two
+lists are downloaded by a single daily cron on that server, `check_msdefender intel update`,
+into `[intel] dir` (default `/var/cache/check_msdefender`), shared by every check:
+
+```cron
+17 5 * * * check_msdefender intel update -c /usr/local/etc/nagios/check_msdefender.ini
+```
+
+`intel update` needs outbound HTTPS to `api.msrc.microsoft.com` and `www.cisa.gov`, creates the
+directory when missing, and runs as the Nagios user. Each file is written to a temporary file
+then renamed; a source that fails keeps its previous file. Exit code 0 when both sources
+succeed, 1 when one fails, 2 when both fail:
+
+```
+intel update: msrc 3846 RCE, kev 1815 (2026.12.08)
+```
+
+The check itself **never downloads anything**: its only network call is the existing one to
+Defender. Cache missing → UNKNOWN (`run 'check_msdefender intel update'`), before calling
+Defender; cache older than `[intel] max_age_days` → at least WARNING, with a
+`RCE intel stale: msrc_rce.json 9 days old` line under the first one.
 
 ### Products CVE Monitoring
 
@@ -449,7 +532,8 @@ check_msdefender/
 │   ├── commands/               # Individual command handlers
 │   │   ├── onboarding.py      # Onboarding status command
 │   │   ├── lastseen.py        # Last seen command
-│   │   ├── vulnerabilities.py # Vulnerabilities command
+│   │   ├── vulnerabilities.py # Vulnerabilities command (--rce)
+│   │   ├── intel.py           # intel update (RCE intel cache)
 │   │   ├── products.py        # Products CVE monitoring command
 │   │   ├── alerts.py          # Alerts monitoring command
 │   │   ├── machines.py        # List machines command
@@ -462,11 +546,15 @@ check_msdefender/
 │   ├── defender.py            # Defender API client
 │   ├── exceptions.py          # Custom exceptions
 │   ├── nagios.py              # Nagios plugin framework
+│   ├── rce_ports.py           # MSRC component -> ports table
 │   └── logging_config.py      # Logging configuration
 ├── 📁 services/                # Business services
 │   ├── onboarding_service.py  # Onboarding business logic
 │   ├── lastseen_service.py    # Last seen business logic
 │   ├── vulnerabilities_service.py # Vulnerability business logic
+│   ├── rce_assessment.py      # RCE qualification and decision table
+│   ├── intel_service.py       # MSRC / KEV download and cache
+│   ├── exposure_file.py       # --exposure-file parser
 │   ├── products_service.py    # Products CVE monitoring business logic
 │   ├── alerts_service.py      # Alerts monitoring business logic
 │   ├── machines_service.py    # Machines business logic

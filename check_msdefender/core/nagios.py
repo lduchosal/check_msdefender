@@ -88,6 +88,39 @@ class DefenderScalarContext(nagiosplugin.ScalarContext):
             return super().evaluate(metric, resource)
 
 
+class ForcedStateContext(nagiosplugin.ScalarContext):
+    """A graphed metric whose state the service decided (a stale cache is a WARNING, say)."""
+
+    def __init__(self, name: str, state: int) -> None:
+        """Initialize with the metric name and the Nagios state code it must evaluate to."""
+        super().__init__(name)
+        self.state = state
+
+    def evaluate(
+        self, metric: nagiosplugin.Metric, resource: nagiosplugin.Resource
+    ) -> nagiosplugin.Result:
+        """Return the forced state, whatever the value."""
+        del resource  # required by the nagiosplugin.Context interface, unused here
+        return self.result_cls(
+            _STATES.get(self.state, nagiosplugin.Unknown), None, metric
+        )
+
+
+_STATES = {
+    0: nagiosplugin.Ok,
+    1: nagiosplugin.Warn,
+    2: nagiosplugin.Critical,
+    3: nagiosplugin.Unknown,
+}
+
+
+def _extra_context(name: str, state: int | None) -> nagiosplugin.ScalarContext:
+    """Return the context of a side metric: plain, or with the state the service forced."""
+    if state is None:
+        return nagiosplugin.ScalarContext(name)
+    return ForcedStateContext(name, state)
+
+
 class DefenderSummary(nagiosplugin.Summary):
     """Custom summary class for detailed Nagios output."""
 
@@ -131,24 +164,7 @@ class NagiosPlugin:
         """Execute the check and return Nagios exit code."""
         try:
             result = self.service.get_result(machine_id=machine_id, dns_name=dns_name)
-            value = result["value"]
-            details = result.get("details", [])
-            # Side metrics carry context the thresholds must not react to (the raw score
-            # before path verification, what it excluded). Plain ScalarContexts: they are
-            # graphed, they never change the status.
-            extra: list[tuple[str, float]] = result.get("metrics", [])
-
-            # Create Nagios check with custom summary
-            # Use 'found' as context name for detail command, otherwise use command name
-            context_name = (
-                "found" if self.command_name == "detail" else self.command_name
-            )
-            check = nagiosplugin.Check(
-                DefenderResource(self.command_name, value, extra),
-                DefenderScalarContext(context_name, warning, critical),
-                *[nagiosplugin.ScalarContext(name) for name, _ in extra],
-                DefenderSummary(details),
-            )
+            check = self._build_check(result, warning, critical)
 
             # Run the check and return the exit code instead of exiting.
             # This mirrors Check.main() but stops short of Runtime.sysexit(),
@@ -168,6 +184,38 @@ class NagiosPlugin:
         except Exception as e:  # noqa: BLE001
             print(f"UNKNOWN: {e}\n{traceback.format_exc()}")
             return 3
+
+    def _build_check(
+        self, result: Any, warning: float | None, critical: float | None
+    ) -> nagiosplugin.Check:
+        """Turn a service result into a nagiosplugin Check: metrics, contexts and summary."""
+        # Side metrics carry context the thresholds must not react to (the raw score
+        # before path verification, what it excluded). Plain ScalarContexts: they are
+        # graphed, they never change the status -- unless the service forces a state.
+        extra: list[tuple[str, float]] = result.get("metrics", [])
+        # Metrics with thresholds of their own (vulnerabilities --rce: rce_critical > 0 is
+        # CRITICAL whatever the score), and states forced on a metric without a threshold.
+        bounded: list[tuple[str, float, float | None, float | None]] = result.get(
+            "bounded_metrics", []
+        )
+        states: dict[str, int] = result.get("metric_states", {})
+
+        # Use 'found' as context name for detail command, otherwise use command name
+        context_name = "found" if self.command_name == "detail" else self.command_name
+        return nagiosplugin.Check(
+            DefenderResource(
+                self.command_name,
+                result["value"],
+                [(name, metric) for name, metric, _, _ in bounded] + extra,
+            ),
+            DefenderScalarContext(context_name, warning, critical),
+            *[
+                DefenderScalarContext(name, warn, crit)
+                for name, _, warn, crit in bounded
+            ],
+            *[_extra_context(name, states.get(name)) for name, _ in extra],
+            DefenderSummary(result.get("details", [])),
+        )
 
 
 class DefenderResource(nagiosplugin.Resource):
